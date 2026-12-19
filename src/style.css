@@ -1,0 +1,149 @@
+body { margin: 0; overflow: hidden; }
+/* the "Press E" hint */
+#prompt {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.7);
+  color: white;
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-family: sans-serif;
+}
+
+/* the info panel */
+#panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, 85vw);
+  background: #f7f1e3;
+  color: #1d2b3a;
+  padding: 24px;
+  border-radius: 12px;
+  border-top: 6px solid #3a75c4;
+  font-family: sans-serif;
+  line-height: 1.5;
+}
+
+#close-button {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border: none;
+  background: none;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+/* the language switch */
+#lang-button {
+  position: fixed;
+  z-index: 10;   /* stay on top, even above the welcome pop-up */
+  top: 16px;
+  right: 16px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #3a75c4;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* anything with this class is hidden */
+.hidden {
+  display: none;
+}
+
+/* the "Discovered" counter */
+#progress {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  background: rgba(0, 0, 0, 0.6);
+  color: white;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-family: sans-serif;
+}
+
+/* the joystick: a see-through circle with a knob inside */
+#joystick {
+  display: none;
+  position: fixed;
+  left: 30px;
+  bottom: 30px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  touch-action: none;
+}
+
+#joystick-knob {
+  position: absolute;
+  left: 35px;
+  top: 35px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+/* only on touch screens: show the joystick, move the hint above it */
+@media (pointer: coarse) {
+  #joystick { display: block; }
+  #prompt { bottom: 180px; }
+}
+
+#prompt {
+  cursor: pointer;
+}
+
+/* the welcome pop-up: a dark see-through layer with a card in the middle */
+#welcome {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 15, 30, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* "#welcome.hidden" is more specific than "#welcome", so it wins */
+#welcome.hidden {
+  display: none;
+}
+
+#welcome-card {
+  width: min(460px, 85vw);
+  background: #f7f1e3;
+  color: #1d2b3a;
+  padding: 28px;
+  border-radius: 14px;
+  border-top: 6px solid #b8902a;
+  font-family: sans-serif;
+  line-height: 1.5;
+  text-align: center;
+}
+
+#start-button {
+  margin-top: 12px;
+  padding: 12px 24px;
+  border: none;
+  border-radius: 8px;
+  background: #3a75c4;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* dragging on the game should turn the camera, not scroll the page */
+canvas {
+  touch-action: none;
+}

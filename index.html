@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>UN General Assembly – Explore the Hall</title>
+  </head>
+  <body>
+    <div id="app"></div>
+        <!-- the "Press E" hint at the bottom of the screen -->
+    <div id="prompt" class="hidden"></div>
+
+    <!-- how many stations you have discovered -->
+    <div id="progress"></div>
+
+    <!-- the info panel -->
+    <div id="panel" class="hidden">
+      <button id="close-button">✕</button>
+      <h2 id="panel-title"></h2>
+      <p id="panel-text"></p>
+    </div>
+
+    <!-- the joystick (only shown on phones and tablets) -->
+    <div id="joystick">
+      <div id="joystick-knob"></div>
+    </div>
+   
+        <!-- the welcome pop-up, shown when the game opens -->
+    <div id="welcome">
+      <div id="welcome-card">
+        <h1 id="welcome-title"></h1>
+        <p id="welcome-text"></p>
+        <button id="start-button"></button>
+      </div>
+    </div>
+
+    <!-- the language switch -->
+    <button id="lang-button">TR</button>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
