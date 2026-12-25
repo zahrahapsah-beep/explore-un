@@ -853,7 +853,8 @@ updateProgress()
 
 function showPanel(station) {
   openStation = station
-    visited.add(station)
+  if (!visited.has(station)) playDing()   // only the first time you open it
+  visited.add(station)
   updateProgress()
   panel.style.borderTopColor = station.color || '#3a75c4'
   panelTitle.textContent = station.title[language]
@@ -881,6 +882,8 @@ langButton.addEventListener('click', () => {
   if (openStation) showPanel(openStation)   // update the open panel too
   updateProgress()
   updateWelcome()   // update the welcome pop-up too
+  updateJumpButton()
+  updateSoundButton()
 })
 
 // 22. PHONE JOYSTICK
@@ -925,7 +928,36 @@ joystick.addEventListener('pointermove', (e) => {
 joystick.addEventListener('pointerup', releaseKnob)
 joystick.addEventListener('pointercancel', releaseKnob)
 
-// 23. LOOK AROUND - drag the screen with the mouse or a finger
+// 23. JUMP - with the space bar or the jump button
+const jumpPower = 0.13     // how fast you leave the floor: bigger = higher jump
+const gravity = 0.007      // how strongly you're pulled back down each frame
+let groundY = 0            // the height of the floor under the player
+let jumpHeight = 0         // how far above the floor the player is
+let jumpSpeed = 0          // moving up (+) or falling down (-)
+let onGround = true
+
+function jump() {
+  if (!onGround) return    // no jumping in mid-air
+  onGround = false
+  jumpSpeed = jumpPower
+  playTone(260, 520, 0.18, 0.15)   // a quick note going up
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' || !welcomeBox.classList.contains('hidden')) return
+  e.preventDefault()       // stop the space bar from also pressing a button on the page
+  if (!e.repeat) jump()    // holding the key down counts as one jump
+})
+
+const jumpButton = document.getElementById('jump-button')
+jumpButton.addEventListener('pointerdown', jump)
+
+function updateJumpButton() {
+  jumpButton.textContent = language === 'en' ? 'JUMP' : 'ZIPLA'
+}
+updateJumpButton()
+
+// 24. LOOK AROUND - drag the screen with the mouse or a finger
 let yaw = 0          // how far the camera has turned around the player
 let lookUp = 2.8     // how high the camera looks: bigger = look up
 let lookPointer = null
@@ -950,7 +982,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => { lookPointer = null })
 canvas.addEventListener('pointercancel', () => { lookPointer = null })
 
-// 24. THE WELCOME POP-UP
+// 25. THE WELCOME POP-UP
 const welcomeBox = document.getElementById('welcome')
 const welcomeTitle = document.querySelector('#welcome-title')
 const welcomeText = document.querySelector('#welcome-text')
@@ -965,16 +997,203 @@ updateWelcome()
 
 startButton.addEventListener('click', () => {
   welcomeBox.classList.add('hidden')
+  startSound()   // browsers only allow sound after a click, and this is one
 })
 
-// 25. KEEP THE PICTURE CORRECT WHEN THE WINDOW CHANGES SIZE (RESIZE)
+// 26. SOUND - every sound is made by the browser itself, no sound files needed
+let audio = null           // the browser's sound machine; browsers only allow it after a click
+let volumeKnob = null      // every sound goes through this, so one knob can mute them all
+let noise = null           // two seconds of random "shhh", used for footsteps and chatter
+let muted = false
+const soundButton = document.getElementById('sound-button')
+
+function startSound() {
+  if (audio) return
+  audio = new AudioContext()
+  volumeKnob = audio.createGain()
+  volumeKnob.gain.value = muted ? 0 : 1
+  volumeKnob.connect(audio.destination)
+
+  // noise is just a long list of random numbers between -1 and 1
+  noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate)
+  const samples = noise.getChannelData(0)
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+
+  startChatter()
+}
+
+// play one note that slides from one pitch to another and fades out
+function playTone(from, to, seconds, volume, delay = 0) {
+  if (!audio) return
+  const start = audio.currentTime + delay
+  const note = audio.createOscillator()
+  const fade = audio.createGain()
+  note.frequency.setValueAtTime(from, start)
+  note.frequency.exponentialRampToValueAtTime(to, start + seconds)
+  fade.gain.setValueAtTime(0, start)
+  fade.gain.linearRampToValueAtTime(volume, start + 0.01)
+  fade.gain.exponentialRampToValueAtTime(0.001, start + seconds)
+  note.connect(fade).connect(volumeKnob)
+  note.start(start)
+  note.stop(start + seconds)
+}
+
+// a soft thud: a very short piece of noise with the high sounds removed
+function playStep(volume) {
+  if (!audio) return
+  const now = audio.currentTime
+  const thud = audio.createBufferSource()
+  const filter = audio.createBiquadFilter()
+  const fade = audio.createGain()
+  thud.buffer = noise
+  filter.type = 'lowpass'
+  filter.frequency.value = 350 + Math.random() * 150   // each step sounds a little different
+  fade.gain.setValueAtTime(volume, now)
+  fade.gain.exponentialRampToValueAtTime(0.001, now + 0.12)
+  thud.connect(filter).connect(fade).connect(volumeKnob)
+  thud.start(now, Math.random(), 0.15)
+}
+
+// the ding for a new station: two notes, the second one higher
+function playDing() {
+  playTone(880, 880, 0.5, 0.18)
+  playTone(1319, 1319, 0.9, 0.18, 0.12)
+}
+
+// quiet chatter: six "voices", each a band of noise that gets louder and softer
+function startChatter() {
+  for (let i = 0; i < 6; i++) {
+    const voice = audio.createBufferSource()
+    const filter = audio.createBiquadFilter()
+    const loudness = audio.createGain()
+    const wobble = audio.createOscillator()
+    const wobbleSize = audio.createGain()
+    voice.buffer = noise
+    voice.loop = true
+    filter.type = 'bandpass'
+    filter.frequency.value = 250 + i * 130    // low voices to high voices
+    filter.Q.value = 5
+    loudness.gain.value = 0.03
+    wobble.frequency.value = 1.3 + i * 0.6    // how fast this voice "talks"
+    wobbleSize.gain.value = 0.025
+    wobble.connect(wobbleSize).connect(loudness.gain)
+    voice.connect(filter).connect(loudness).connect(volumeKnob)
+    voice.start(0, i * 0.3)
+    wobble.start()
+  }
+}
+
+function updateSoundButton() {
+  soundButton.textContent = muted ? '🔇' : '🔊'
+  const labels = language === 'en' ? ['Sound off', 'Sound on'] : ['Sesi kapat', 'Sesi aç']
+  soundButton.setAttribute('aria-label', labels[muted ? 1 : 0])
+}
+updateSoundButton()
+
+soundButton.addEventListener('click', () => {
+  muted = !muted
+  if (volumeKnob) volumeKnob.gain.value = muted ? 0 : 1
+  updateSoundButton()
+})
+
+// go quiet when the player switches to another tab or app
+document.addEventListener('visibilitychange', () => {
+  if (!audio) return
+  if (document.hidden) audio.suspend()
+  else audio.resume()
+})
+
+// 27. MINIMAP - the hall seen from above, with the rostrum at the top
+const minimap = /** @type {HTMLCanvasElement} */ (document.getElementById('minimap'))
+const mapPen = minimap.getContext('2d')
+const mapScale = minimap.width / (hallRadius * 2 + 2)   // pixels for each step in the hall
+
+// turn a place in the hall into a place on the map
+function toMap(x, z) {
+  return { x: minimap.width / 2 + x * mapScale, y: (z + 17.5) * mapScale }
+}
+
+function drawDot(x, z, size, color) {
+  const spot = toMap(x, z)
+  mapPen.fillStyle = color
+  mapPen.beginPath()
+  mapPen.arc(spot.x, spot.y, size, 0, Math.PI * 2)
+  mapPen.fill()
+}
+
+// the parts that never move are drawn once, on a second hidden canvas
+const mapBackground = document.createElement('canvas')
+mapBackground.width = minimap.width
+mapBackground.height = minimap.height
+function drawMapBackground() {
+  const pen = mapBackground.getContext('2d')
+  const middle = toMap(center.x, center.z)
+  const front = toMap(0, -16.5).y
+
+  // the floor: a circle, cut off straight at the front wall
+  pen.beginPath()
+  pen.rect(0, front, minimap.width, minimap.height)
+  pen.clip()
+  pen.fillStyle = '#4a8a66'
+  pen.beginPath()
+  pen.arc(middle.x, middle.y, hallRadius * mapScale, 0, Math.PI * 2)
+  pen.fill()
+
+  // the rostrum
+  const corner = toMap(-4.5, -15.75)
+  pen.fillStyle = '#e9c463'
+  pen.fillRect(corner.x, corner.y, 9 * mapScale, 4.5 * mapScale)
+
+  // the desks, each one turned the same way as in the hall
+  pen.fillStyle = '#c99a55'
+  for (const desk of desks) {
+    const spot = toMap(desk.x, desk.z)
+    pen.save()
+    pen.translate(spot.x, spot.y)
+    pen.rotate(-desk.angle)
+    pen.fillRect(-1.15 * mapScale, -0.4 * mapScale, 2.3 * mapScale, 0.8 * mapScale)
+    pen.restore()
+  }
+}
+drawMapBackground()
+
+function updateMinimap() {
+  mapPen.clearRect(0, 0, minimap.width, minimap.height)
+  mapPen.drawImage(mapBackground, 0, 0)
+
+  // stations: big and yellow until you discover them, then small and dark
+  for (const station of stations) {
+    if (visited.has(station)) drawDot(station.x, station.z, 4, '#1d3a2c')
+    else drawDot(station.x, station.z, 7, '#ffe14d')
+  }
+
+  // the player: a white arrow pointing where the camera looks
+  const spot = toMap(player.position.x, player.position.z)
+  mapPen.save()
+  mapPen.translate(spot.x, spot.y)
+  mapPen.rotate(-yaw)
+  mapPen.fillStyle = 'white'
+  mapPen.strokeStyle = '#c1121f'
+  mapPen.lineWidth = 3
+  mapPen.beginPath()
+  mapPen.moveTo(0, -13)
+  mapPen.lineTo(9, 10)
+  mapPen.lineTo(0, 5)
+  mapPen.lineTo(-9, 10)
+  mapPen.closePath()
+  mapPen.fill()
+  mapPen.stroke()
+  mapPen.restore()
+}
+
+// 28. KEEP THE PICTURE CORRECT WHEN THE WINDOW CHANGES SIZE (RESIZE)
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight
   camera.updateProjectionMatrix()
   renderer.setSize(window.innerWidth, window.innerHeight)
 })
 
-// 26. ANIMATION LOOP - runs about 60 times per second
+// 29. ANIMATION LOOP - runs about 60 times per second
 function animate() {
   const speed = keys['shift'] ? 0.12 : 0.05
 
@@ -1002,19 +1221,42 @@ function animate() {
   if (!hitsSomething(player.position.x, newZ)) player.position.z = newZ
 
   // stand on the floor: smoothly step up or down to its height
-  player.position.y += (floorHeight(player.position.x, player.position.z) - player.position.y) * 0.3
+  groundY += (floorHeight(player.position.x, player.position.z) - groundY) * 0.3
+
+  // jumping: gravity slows the way up, then pulls the player back down
+  if (!onGround) {
+    jumpHeight += jumpSpeed
+    jumpSpeed -= gravity
+    if (jumpHeight <= 0) {   // landed
+      jumpHeight = 0
+      onGround = true
+      playStep(0.6)
+    }
+  }
+  player.position.y = groundY + jumpHeight
 
   // turn to face the way we walk, and swing arms and legs
   const moving = moveX !== 0 || moveZ !== 0
   if (moving) {
     player.rotation.y = Math.atan2(moveX, moveZ)
+    const stepsBefore = Math.floor(walkTime / Math.PI)
     walkTime += speed * 3
+    // the legs swap sides every Math.PI, so that's when a foot lands
+    if (onGround && Math.floor(walkTime / Math.PI) > stepsBefore) playStep(0.35)
   }
   const swing = moving ? Math.sin(walkTime) * 0.6 : 0
   leftLeg.rotation.x = swing
   rightLeg.rotation.x = -swing
   leftArm.rotation.x = -swing
   rightArm.rotation.x = swing
+
+  // in the air: arms up, legs apart
+  if (!onGround) {
+    leftArm.rotation.x = -2.6
+    rightArm.rotation.x = -2.6
+    leftLeg.rotation.x = -0.5
+    rightLeg.rotation.x = 0.4
+  }
 
     // are we near an info station?
   nearStation = null
@@ -1039,7 +1281,7 @@ function animate() {
   // camera: 5 behind the player (in the direction of yaw), looking ahead
   const px = player.position.x
   const pz = player.position.z
-  const py = player.position.y
+  const py = groundY   // follow the floor, not the jump, so the view stays steady
   camera.position.set(px + 5 * Math.sin(yaw), py + 5.8, pz + 5 * Math.cos(yaw))
   camera.position.z = Math.max(-15.7, camera.position.z)   
   
@@ -1063,6 +1305,8 @@ function animate() {
 
   // the speaker turns their head a little, as if talking to the room
   speaker.rotation.y = Math.sin(time * 0.7) * 0.35
+
+  updateMinimap()
 
   renderer.render(scene, camera)
 }

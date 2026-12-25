@@ -151,8 +151,8 @@ export const boards = [
 export const welcome = {
   title: { en: 'Welcome to the UN General Assembly!', tr: 'BM Genel Kurulu\'na hoş geldin!' },
   text: {
-    en: 'This is the General Assembly Hall in New York, where all 193 UN Member States meet. Move with WASD, the arrow keys or the joystick, and drag the screen to look around. Walk to the glowing rings to learn how the UN works. Can you discover them all? (An unofficial educational project.)',
-    tr: 'Burası New York\'taki Genel Kurul Salonu; BM\'nin 193 üye devleti burada toplanır. WASD, ok tuşları ya da joystick ile hareket et, etrafına bakmak için ekranı sürükle. BM\'nin nasıl çalıştığını öğrenmek için parlayan halkalara yürü. Hepsini keşfedebilecek misin? (Resmî olmayan bir eğitim projesidir.)'
+    en: 'This is the General Assembly Hall in New York, where all 193 UN Member States meet. Move with WASD, the arrow keys or the joystick, jump with the space bar or the jump button, and drag the screen to look around. Walk to the glowing rings to learn how the UN works. Can you discover them all? (An unofficial educational project.)',
+    tr: 'Burası New York\'taki Genel Kurul Salonu; BM\'nin 193 üye devleti burada toplanır. WASD, ok tuşları ya da joystick ile hareket et, boşluk tuşu ya da zıplama düğmesiyle zıpla, etrafına bakmak için ekranı sürükle. BM\'nin nasıl çalıştığını öğrenmek için parlayan halkalara yürü. Hepsini keşfedebilecek misin? (Resmî olmayan bir eğitim projesidir.)'
   },
   button: { en: 'Start exploring', tr: 'Keşfetmeye başla' }
 }
