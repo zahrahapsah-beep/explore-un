@@ -1588,10 +1588,12 @@ const photoDistance = 2.3   // how far the camera is from you: smaller = closer
 function updatePhotoView() {
   const angle = 0.3 + photoTurn
   camera.position.copy(atMyDesk(Math.sin(angle) * photoDistance, 1.42, 0.45 - Math.cos(angle) * photoDistance))
-  camera.lookAt(atMyDesk(camera.aspect < 1 ? -0.17 : -0.06, 1.15, 0.3))
 
   // on tall phone screens, zoom out until the whole placard fits
-  const halfHeight = Math.max(0.74, 0.62 / camera.aspect)
+  const halfHeight = Math.max(0.74, 0.92 / camera.aspect)
+  // and look up a bit there, so the picture shows less of the table
+  const lookHigher = (halfHeight - 0.74) * 0.43
+  camera.lookAt(atMyDesk(camera.aspect < 1 ? -0.12 : -0.06, 1.15 + lookHigher, 0.3))
   const fov = 2 * Math.atan(halfHeight / photoDistance) * 180 / Math.PI
 
   const t = Math.min(1, (performance.now() - sitTime) / 1200)
