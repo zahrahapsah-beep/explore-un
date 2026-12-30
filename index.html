@@ -32,6 +32,9 @@
     <!-- the jump button, bottom right -->
     <button id="jump-button"></button>
 
+    <!-- the edit button, top right: opens the character pop-up again -->
+    <button id="edit-button">✏️</button>
+
     <!-- credit line, bottom left (below the joystick on phones) -->
     <div id="credit">website designed by Zahra Hapsah @zahrahapsah</div>
 
@@ -42,6 +45,52 @@
         <p id="welcome-text"></p>
         <button id="start-button"></button>
       </div>
+    </div>
+
+    <!-- choose your character: suit, skin, hair and country -->
+    <div id="character" class="hidden">
+      <div id="character-card">
+        <h1 id="character-title"></h1>
+        <div id="preview-box">
+          <canvas id="preview" width="400" height="400"></canvas>
+          <div id="preview-placard"></div>
+        </div>
+        <div class="choice">
+          <label id="name-label" class="choice-label" for="name-input"></label>
+          <input id="name-input" type="text" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="go" />
+        </div>
+        <div class="choice">
+          <span id="suit-label" class="choice-label"></span>
+          <div id="suit-buttons" class="colors" role="group" aria-labelledby="suit-label"></div>
+        </div>
+        <div class="choice">
+          <span id="skin-label" class="choice-label"></span>
+          <div id="skin-buttons" class="colors" role="group" aria-labelledby="skin-label"></div>
+        </div>
+        <div class="choice">
+          <label id="style-label" class="choice-label" for="style-select"></label>
+          <select id="style-select"></select>
+        </div>
+        <div class="choice" id="hair-row">
+          <span id="hair-label" class="choice-label"></span>
+          <div id="hair-buttons" class="colors" role="group" aria-labelledby="hair-label"></div>
+        </div>
+        <div class="choice">
+          <label id="country-label" class="choice-label" for="country-select"></label>
+          <select id="country-select"></select>
+        </div>
+        <button id="enter-button"></button>
+      </div>
+    </div>
+
+    <!-- a short message at the top, shown when you enter the hall -->
+    <div id="message" class="hidden"></div>
+
+    <!-- the photo view, only shown while you sit in your seat -->
+    <div id="photo-caption"></div>
+    <div id="photo-buttons">
+      <button id="stand-button"></button>
+      <button id="photo-button"></button>
     </div>
 
     <!-- the language switch -->

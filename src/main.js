@@ -1,7 +1,8 @@
 // @ts-check
 import './style.css'
 import * as THREE from 'three'
-import { stations, boards, welcome } from './stations.js'
+import { stations, boards, welcome, seatText } from './stations.js'
+import { countries } from './countries.js'
 
 // 1. SCENE - the empty world everything lives in
 const scene = new THREE.Scene()
@@ -24,12 +25,65 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.1
 document.body.appendChild(renderer.domElement)
 
+// FACES - eyes, eyebrows, nose and smile, painted on a picture that wraps around the head
+function makeFace(skinColor, width) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = width / 2
+  const ctx = canvas.getContext('2d')
+  ctx.scale(width / 1024, width / 1024)   // so every size uses the same numbers below
+  ctx.fillStyle = skinColor
+  ctx.fillRect(0, 0, 1024, 512)
+
+  const middle = 256   // this spot on the picture ends up at the front of the head
+  for (const side of [-1, 1]) {
+    const x = middle + side * 62
+    ctx.fillStyle = '#ffffff'                    // white of the eye
+    ctx.beginPath()
+    ctx.ellipse(x, 252, 21, 15, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#2a1a10'                    // pupil
+    ctx.beginPath()
+    ctx.arc(x, 252, 11.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'                    // a little shine
+    ctx.beginPath()
+    ctx.arc(x + 4, 247, 3.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#20140c'                  // eyebrow
+    ctx.lineWidth = 8
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(x - 25, 220 - side * 4)
+    ctx.quadraticCurveTo(x, 207, x + 25, 220 + side * 4)
+    ctx.stroke()
+  }
+  ctx.strokeStyle = 'rgba(60, 25, 10, 0.45)'     // nose
+  ctx.lineWidth = 5
+  ctx.beginPath()
+  ctx.moveTo(middle - 13, 292)
+  ctx.quadraticCurveTo(middle, 302, middle + 13, 292)
+  ctx.stroke()
+  const dark = new THREE.Color(skinColor).getHSL({ h: 0, s: 0, l: 0 }).l < 0.12
+  ctx.strokeStyle = dark ? '#b8685c' : '#7c2f28'   // smile: lighter on dark skin, so you can see it
+  ctx.lineWidth = 7
+  ctx.beginPath()
+  ctx.moveTo(middle - 34, 328)
+  ctx.quadraticCurveTo(middle, 352, middle + 34, 328)
+  ctx.stroke()
+
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 8
+  return new THREE.MeshStandardMaterial({ map: texture })
+}
+
 // 4. THE PLAYER - a delegate built from simple shapes
 const player = new THREE.Group()
 
 const suitMaterial = new THREE.MeshStandardMaterial({ color: '#1f2a44' })
 const skinMaterial = new THREE.MeshStandardMaterial({ color: '#c68a5e' })
-const hairMaterial = new THREE.MeshStandardMaterial({ color: '#2b1d14' })
+const hairMaterial = new THREE.MeshStandardMaterial({ color: '#2b1d14', side: THREE.DoubleSide })
 const tieMaterial = new THREE.MeshStandardMaterial({ color: '#3a75c4' })
 const shirtMaterial = new THREE.MeshStandardMaterial({ color: '#f2f2f2' })
 
@@ -47,15 +101,74 @@ tie.position.set(0, 1.12, 0.16)
 player.add(tie)
 
 // head and hair
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), skinMaterial)
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 48, 32), makeFace('#c68a5e', 1024))
 head.position.y = 1.6
 player.add(head)
-const hair = new THREE.Mesh(
-  new THREE.SphereGeometry(0.18, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-  hairMaterial
-)
-hair.position.y = 1.62
+
+// HAIR - each style is built from simple shapes and put in this group
+const hair = new THREE.Group()
 player.add(hair)
+const ears = []
+
+function hairPart(geometry, x, y, z) {
+  const part = new THREE.Mesh(geometry, hairMaterial)
+  part.position.set(x, y, z)
+  part.castShadow = true
+  hair.add(part)
+  return part
+}
+
+function buildHair(style) {
+  for (const part of [...hair.children]) {   // take the old hair off first
+    part.geometry.dispose()
+    hair.remove(part)
+  }
+  for (const ear of ears) ear.visible = style !== 'scarf'
+
+  // short, long and bun all start with the same cap of hair
+  if (style === 'short' || style === 'long' || style === 'bun') {
+    const cap = hairPart(new THREE.SphereGeometry(0.18, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.62, 0)
+    cap.rotation.x = -0.45   // tip it back, so the face shows
+  }
+
+  if (style === 'long') {   // a curtain around the back and sides, open at the front
+    hairPart(new THREE.CylinderGeometry(0.183, 0.215, 0.4, 48, 1, true, Math.PI * 0.44, Math.PI * 1.12), 0, 1.44, 0)
+  }
+
+  if (style === 'bun') hairPart(new THREE.SphereGeometry(0.085, 24, 16), 0, 1.8, -0.1)
+
+  if (style === 'curly') {   // lots of small balls spread over the top and back of the head
+    for (let i = 0; i < 90; i++) {
+      const up = 1 - (i / 89) * 1.35
+      const around = i * 2.4   // turning by 2.4 each time spreads them evenly
+      const wide = Math.sqrt(1 - up * up)
+      const x = Math.cos(around) * wide
+      const z = Math.sin(around) * wide
+      if (z > 0.1 && up < 0.62) continue   // keep the face free
+      if (up < 0.1 && z > -0.25) continue  // and the ears
+      hairPart(new THREE.SphereGeometry(0.052, 12, 10), x * 0.175, 1.61 + up * 0.175, z * 0.175)
+    }
+  }
+
+  if (style === 'scarf') {   // a ball around the head with a round opening for the face
+    const wrap = hairPart(new THREE.SphereGeometry(0.192, 48, 32, 0, Math.PI * 2, 0.86, Math.PI - 0.86), 0, 1.6, 0)
+    wrap.rotation.x = Math.PI / 2 - 0.04   // turn the opening to the front
+    const drape = hairPart(new THREE.SphereGeometry(0.2, 48, 24), 0, 1.37, 0.02)   // the part over the neck and shoulders
+    drape.scale.set(1.1, 0.62, 0.95)
+  }
+}
+buildHair('short')
+
+// neck and ears
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 24), skinMaterial)
+neck.position.y = 1.43
+player.add(neck)
+for (const side of [-1, 1]) {
+  const ear = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), skinMaterial)
+  ear.position.set(side * 0.17, 1.59, 0)
+  player.add(ear)
+  ears.push(ear)
+}
 
 // arms and legs swing from a "joint" (a group at the shoulder or hip)
 function makeLimb(parent, x, y, width, length, material) {
@@ -69,6 +182,15 @@ function makeLimb(parent, x, y, width, length, material) {
 }
 const leftArm = makeLimb(player, -0.33, 1.38, 0.14, 0.62, suitMaterial)
 const rightArm = makeLimb(player, 0.33, 1.38, 0.14, 0.62, suitMaterial)
+// a white shirt cuff and a hand at the end of each arm
+for (const arm of [leftArm, rightArm]) {
+  const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.04, 0.125), shirtMaterial)
+  cuff.position.y = -0.63
+  arm.add(cuff)
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.06, 20, 14), skinMaterial)
+  hand.position.y = -0.69
+  arm.add(hand)
+}
 const leftLeg = makeLimb(player, -0.13, 0.7, 0.2, 0.7, suitMaterial)
 const rightLeg = makeLimb(player, 0.13, 0.7, 0.2, 0.7, suitMaterial)
 
@@ -76,6 +198,50 @@ player.traverse((part) => { part.castShadow = true })
 player.position.set(0, 0, 12)
 player.rotation.y = Math.PI   // start facing the rostrum
 scene.add(player)
+
+let myStyle = 'short'   // your hairstyle, chosen at the start
+
+// NAME TAG - the username that floats above the player's head
+const tagCanvas = document.createElement('canvas')
+tagCanvas.width = 1024
+tagCanvas.height = 128
+const tagTexture = new THREE.CanvasTexture(tagCanvas)
+tagTexture.colorSpace = THREE.SRGBColorSpace
+tagTexture.anisotropy = 8
+// a sprite is a flat picture that always turns towards the camera
+const nameTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture, toneMapped: false }))
+nameTag.center.set(0.5, 0)   // its position is the middle of its bottom edge
+player.add(nameTag)
+const tagSizeWalking = 0.3   // how tall the tag is while you walk
+const tagSizePhoto = 0.12    // and in the close-up photo
+let tagWidth = 0             // how much of the picture the name fills
+
+function drawNameTag(name) {
+  const ctx = tagCanvas.getContext('2d')
+  ctx.clearRect(0, 0, 1024, 128)
+  nameTag.visible = name !== ''   // no username = no tag
+  if (!name) return
+  ctx.font = 'bold 72px "Helvetica Neue", Arial, sans-serif'
+  tagWidth = Math.min(1020, ctx.measureText(name).width + 80)
+  ctx.fillStyle = 'rgba(10, 20, 45, 0.78)'
+  ctx.beginPath()
+  if (ctx.roundRect) ctx.roundRect(512 - tagWidth / 2, 4, tagWidth, 120, 60)
+  else ctx.rect(512 - tagWidth / 2, 4, tagWidth, 120)   // older phones: square corners
+  ctx.fill()
+  ctx.fillStyle = 'white'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(name, 512, 68, 940)
+  tagTexture.needsUpdate = true
+}
+
+function placeNameTag(height, widest) {
+  // long names get smaller, so they never get wider than "widest"
+  const size = Math.min(height, widest * 128 / Math.max(1, tagWidth))
+  nameTag.scale.set(size * 8, size, 1)   // the picture is 8 times wider than it is tall
+  nameTag.position.y = myStyle === 'bun' ? 1.92 : 1.84   // a bun needs more room
+}
+drawNameTag('')
 
 let walkTime = 0   // goes up while walking, drives the arm and leg swing
 
@@ -86,7 +252,7 @@ const hairColors = ['#111111', '#2b1d14', '#6b4a2b', '#b5a28a', '#d9d4cc']
 
 // make one material for each color, once (.map turns each color into a material)
 const suitMaterials = suitColors.map((color) => new THREE.MeshStandardMaterial({ color }))
-const skinMaterials = skinColors.map((color) => new THREE.MeshStandardMaterial({ color }))
+const skinMaterials = skinColors.map((color) => makeFace(color, 512))
 const hairMaterials = hairColors.map((color) => new THREE.MeshStandardMaterial({ color }))
 
 // pick a random item from a list
@@ -117,6 +283,7 @@ function makePerson(seated, outfit) {
     pick(hairMaterials)
   )
   hair.position.y = bodyY + 0.52
+  hair.rotation.x = -0.4   // tip it back, so the face shows
   person.add(hair)
 
   // arms: resting forward on the desk when sitting, hanging down when standing
@@ -200,7 +367,11 @@ tierEdges.forEach((edge, i) => {
 
 // 7. KEYBOARD - remember which keys are held down
 const keys = {}
-window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true })
+window.addEventListener('keydown', (e) => {
+  // no walking while a pop-up is open (typing a country name would press W, A, S and D)
+  if (popupOpen()) return
+  keys[e.key.toLowerCase()] = true
+})
 window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false })
 
 // 8. COLLISIONS - a list of boxes you can't walk through
@@ -588,7 +759,7 @@ const woodMaterial = new THREE.MeshStandardMaterial({ color: '#c99a55' })
 const deskTopMaterial = new THREE.MeshStandardMaterial({ color: '#a9cf94' })
 const chairMaterial = new THREE.MeshStandardMaterial({ color: '#c8a87c' })
 
-function makeDesk(x, z, angle) {
+function makeDesk(x, z, angle, reserved = false) {
   const desk = new THREE.Group()
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 0.5), woodMaterial)
@@ -608,8 +779,8 @@ function makeDesk(x, z, angle) {
     back.position.set(side, 0.8, 0.95)
     desk.add(back)
 
-    // about 6 out of 10 chairs have a delegate sitting in them
-    if (Math.random() < 0.9) {
+    // 9 out of 10 chairs have a delegate sitting in them (your own desk stays free)
+    if (!reserved && Math.random() < 0.9) {
       const delegate = makePerson(true)
       delegate.position.set(side, 0, 0.68)
       delegate.rotation.y = Math.PI   // face the desk and the rostrum
@@ -622,9 +793,13 @@ function makeDesk(x, z, angle) {
   desk.rotation.y = angle
   scene.add(desk)
   desks.push({ x, z, angle })   // remember where it is, for collisions
+  return desk
 }
 
 // 17. ROWS OF DESKS IN CURVES
+const myRow = 2        // which row your own desk is in (0 = closest to the rostrum, 5 = the back)
+const myPlace = 5      // which desk in that row, counted from the left
+let myDesk = null      // your own desk, filled in below
 
 for (let row = 0; row < 6; row++) {
   const radius = 7 + row * 3.2                       // 3.2 between rows: room to walk
@@ -636,9 +811,98 @@ for (let row = 0; row < 6; row++) {
 
     const x = center.x + radius * Math.sin(angle)
     const z = center.z + radius * Math.cos(angle)
-    makeDesk(x, z, angle)
+    const isMine = row === myRow && i === myPlace
+    const desk = makeDesk(x, z, angle, isMine)
+    if (isMine) myDesk = desk
   }
 }
+
+// YOUR SEAT - the placard, microphone and papers on your own desk
+const placardCanvas = document.createElement('canvas')
+placardCanvas.width = 1024
+placardCanvas.height = 192
+const placardTexture = new THREE.CanvasTexture(placardCanvas)
+placardTexture.colorSpace = THREE.SRGBColorSpace
+placardTexture.anisotropy = 8
+
+// write a country's name on the placard: white letters on dark wood
+function drawPlacard(name) {
+  const ctx = placardCanvas.getContext('2d')
+  ctx.fillStyle = '#3a2219'
+  ctx.fillRect(0, 0, 1024, 192)
+  ctx.strokeStyle = '#6d4534'
+  ctx.lineWidth = 10
+  ctx.strokeRect(5, 5, 1014, 182)
+  ctx.fillStyle = 'white'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  let size = 124
+  do {   // long names: make the letters smaller until they fit
+    ctx.font = `600 ${size}px "Helvetica Neue", Arial, sans-serif`
+    size -= 4
+  } while (ctx.measureText(name).width > 930 && size > 30)
+  ctx.fillText(name, 512, 102)
+  placardTexture.needsUpdate = true
+}
+
+const placardWood = new THREE.MeshStandardMaterial({ color: '#3a2219' })
+const placardFace = new THREE.MeshStandardMaterial({ map: placardTexture })
+// a box has 6 sides: right, left, top, bottom, front, back. The name goes on the last two
+const placard = new THREE.Mesh(
+  new THREE.BoxGeometry(0.62, 0.116, 0.035),
+  [placardWood, placardWood, placardWood, placardWood, placardFace, placardFace]
+)
+placard.position.set(-0.16, 0.868, -0.22)
+myDesk.add(placard)
+
+const paper = new THREE.Mesh(
+  new THREE.BoxGeometry(0.3, 0.01, 0.2),
+  new THREE.MeshStandardMaterial({ color: '#fbfaf4' })
+)
+paper.position.set(0, 0.818, 0.14)
+myDesk.add(paper)
+
+// the microphone: a thin bent stem with a dark tip and a red light
+const micMaterial = new THREE.MeshStandardMaterial({ color: '#17181b' })
+const micCurve = new THREE.QuadraticBezierCurve3(
+  new THREE.Vector3(-0.52, 0.81, -0.1),
+  new THREE.Vector3(-0.5, 1.08, -0.08),
+  new THREE.Vector3(-0.32, 1.13, 0.12)
+)
+myDesk.add(new THREE.Mesh(new THREE.TubeGeometry(micCurve, 20, 0.008, 8), micMaterial))
+const micTip = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), micMaterial)
+micTip.position.set(-0.32, 1.13, 0.12)
+myDesk.add(micTip)
+const micLight = new THREE.Mesh(
+  new THREE.TorusGeometry(0.018, 0.006, 8, 20),
+  new THREE.MeshBasicMaterial({ color: '#ff3b30' })
+)
+micLight.position.set(-0.336, 1.127, 0.1)
+myDesk.add(micLight)
+
+// turn a place at your desk into a place in the hall
+// (side = left/right, up = height, back = how far behind the desk; minus = in front of it)
+myDesk.updateMatrixWorld()
+function atMyDesk(side, up, back) {
+  return myDesk.localToWorld(new THREE.Vector3(side, up, back))
+}
+
+// a gold arrow and ring show where your seat is
+const myChair = atMyDesk(0, 0, 0.7)     // your chair
+const seatSpot = atMyDesk(0, 0, 1.95)   // where you stand when you get up
+const goldMaterial = new THREE.MeshBasicMaterial({ color: '#ffc83d' })
+const seatArrow = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.6, 24), goldMaterial)
+seatArrow.rotation.x = Math.PI   // point down
+seatArrow.position.copy(atMyDesk(0, 2.1, 0.7))
+scene.add(seatArrow)
+const seatRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.62, 32), goldMaterial)
+seatRing.rotation.x = -Math.PI / 2
+seatRing.position.set(seatSpot.x, floorHeight(seatSpot.x, seatSpot.z) + 0.03, seatSpot.z)
+scene.add(seatRing)
+
+// a soft light for photos of your character. It is off (0) the rest of the time
+const photoLight = new THREE.PointLight('#fff3e0', 0, 8)
+scene.add(photoLight)
 
 // 18. CAN THE PLAYER STAND HERE?
 function hitsSomething(x, z) {
@@ -868,12 +1132,26 @@ function hidePanel() {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'e' && nearStation) showPanel(nearStation)
+  // Escape closes the character pop-up when you are only editing
+  if (e.key === 'Escape' && playing && popupOpen()) {
+    enterButton.click()
+    return
+  }
+  if (popupOpen() || e.repeat) return
+  if (seated) {
+    if (e.key.toLowerCase() === 'e' || e.key === 'Escape') standUp()
+    return
+  }
+  if (e.key.toLowerCase() === 'e') {
+    if (nearSeat) sitDown()
+    else if (nearStation) showPanel(nearStation)
+  }
   if (e.key === 'Escape') hidePanel()
 })
 closeButton.addEventListener('click', hidePanel)
 prompt.addEventListener('click', () => {
-  if (nearStation) showPanel(nearStation)
+  if (nearSeat) sitDown()
+  else if (nearStation) showPanel(nearStation)
 })
 
 langButton.addEventListener('click', () => {
@@ -882,6 +1160,7 @@ langButton.addEventListener('click', () => {
   if (openStation) showPanel(openStation)   // update the open panel too
   updateProgress()
   updateWelcome()   // update the welcome pop-up too
+  updateSeatText()  // and the character pop-up, the placard and the photo buttons
   updateJumpButton()
   updateSoundButton()
 })
@@ -937,14 +1216,14 @@ let jumpSpeed = 0          // moving up (+) or falling down (-)
 let onGround = true
 
 function jump() {
-  if (!onGround) return    // no jumping in mid-air
+  if (!onGround || seated) return    // no jumping in mid-air or in your seat
   onGround = false
   jumpSpeed = jumpPower
   playTone(260, 520, 0.18, 0.15)   // a quick note going up
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key !== ' ' || !welcomeBox.classList.contains('hidden')) return
+  if (e.key !== ' ' || popupOpen() || seated) return
   e.preventDefault()       // stop the space bar from also pressing a button on the page
   if (!e.repeat) jump()    // holding the key down counts as one jump
 })
@@ -973,9 +1252,14 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== lookPointer) return
-  yaw -= (e.clientX - lastX) * 0.005
-  lookUp -= (e.clientY - lastY) * 0.04
-  lookUp = Math.max(-2, Math.min(16, lookUp))
+  if (seated) {
+    // in the photo view, dragging moves the camera a little to the left or right
+    photoTurn = Math.max(-0.55, Math.min(0.55, photoTurn - (e.clientX - lastX) * 0.004))
+  } else {
+    yaw -= (e.clientX - lastX) * 0.005
+    lookUp -= (e.clientY - lastY) * 0.04
+    lookUp = Math.max(-2, Math.min(16, lookUp))
+  }
   lastX = e.clientX
   lastY = e.clientY
 })
@@ -997,8 +1281,364 @@ updateWelcome()
 
 startButton.addEventListener('click', () => {
   welcomeBox.classList.add('hidden')
+  characterBox.classList.remove('hidden')   // next: choose your character
+  drawPreview()
   startSound()   // browsers only allow sound after a click, and this is one
 })
+
+// CHOOSE YOUR CHARACTER - suit, skin, hair and country
+const suitChoices = [
+  { color: '#1f2a44', en: 'Navy', tr: 'Lacivert' },
+  { color: '#1b1c20', en: 'Black', tr: 'Siyah' },
+  { color: '#6b7078', en: 'Gray', tr: 'Gri' },
+  { color: '#6e1f2b', en: 'Burgundy', tr: 'Bordo' },
+  { color: '#23513a', en: 'Green', tr: 'Yeşil' },
+  { color: '#2f66b5', en: 'Blue', tr: 'Mavi' },
+  { color: '#6a3f86', en: 'Purple', tr: 'Mor' },
+  { color: '#cdb891', en: 'Beige', tr: 'Bej' }
+]
+const skinChoices = [
+  { color: '#f6d3b8', en: 'Very light', tr: 'Çok açık' },
+  { color: '#e8b98f', en: 'Light', tr: 'Açık' },
+  { color: '#c68a5e', en: 'Medium', tr: 'Orta' },
+  { color: '#a56a40', en: 'Tan', tr: 'Bronz' },
+  { color: '#7b4a2c', en: 'Dark', tr: 'Koyu' },
+  { color: '#5f3a27', en: 'Very dark', tr: 'Çok koyu' }
+]
+const styleChoices = [
+  { style: 'short', en: 'Short hair', tr: 'Kısa saç' },
+  { style: 'long', en: 'Long hair', tr: 'Uzun saç' },
+  { style: 'curly', en: 'Curly hair', tr: 'Kıvırcık saç' },
+  { style: 'bun', en: 'Bun', tr: 'Topuz' },
+  { style: 'scarf', en: 'Headscarf', tr: 'Başörtüsü' },
+  { style: 'bald', en: 'No hair', tr: 'Saçsız' }
+]
+const hairChoices = [
+  { color: '#121011', en: 'Black', tr: 'Siyah' },
+  { color: '#2b1d14', en: 'Dark brown', tr: 'Koyu kahverengi' },
+  { color: '#6b4226', en: 'Brown', tr: 'Kahverengi' },
+  { color: '#94401f', en: 'Red', tr: 'Kızıl' },
+  { color: '#d0a75c', en: 'Blonde', tr: 'Sarı' },
+  { color: '#b9b7b3', en: 'Gray', tr: 'Gri' }
+]
+const scarfChoices = [
+  { color: '#eee3d0', en: 'Cream', tr: 'Krem' },
+  { color: '#17181c', en: 'Black', tr: 'Siyah' },
+  { color: '#24386b', en: 'Navy', tr: 'Lacivert' },
+  { color: '#c98f94', en: 'Dusty pink', tr: 'Gül kurusu' },
+  { color: '#7a2335', en: 'Burgundy', tr: 'Bordo' },
+  { color: '#4f7a63', en: 'Green', tr: 'Yeşil' }
+]
+let myHair = hairChoices[1]
+let myScarf = scarfChoices[0]
+let myCountry = countries.find((country) => country.en === 'Türkiye')   // chosen at the start
+
+let playing = false   // false until you enter the hall for the first time
+const characterBox = document.getElementById('character')
+const suitButtons = document.getElementById('suit-buttons')
+const countrySelect = /** @type {HTMLSelectElement} */ (document.getElementById('country-select'))
+const enterButton = document.getElementById('enter-button')
+const preview = /** @type {HTMLCanvasElement} */ (document.getElementById('preview'))
+const message = document.getElementById('message')
+
+function popupOpen() {
+  return !welcomeBox.classList.contains('hidden') || !characterBox.classList.contains('hidden')
+}
+
+// the country's name in big letters, in the chosen language (Turkish has its own İ)
+function bigName() {
+  return myCountry[language].toLocaleUpperCase(language)
+}
+
+// a row of round color buttons; onPick runs when you click one
+function makeColorButtons(row, choices, chosen, onPick) {
+  row.replaceChildren(...choices.map((choice) => {
+    const button = document.createElement('button')
+    button.style.background = choice.color
+    button.title = choice[language]
+    button.setAttribute('aria-label', choice[language])
+    button.setAttribute('aria-pressed', String(choice === chosen))
+    button.addEventListener('click', () => {
+      for (const other of row.children) other.setAttribute('aria-pressed', String(other === button))
+      onPick(choice)
+      drawPreview()
+    })
+    return button
+  }))
+}
+
+let mySuit = suitChoices[0]
+let mySkin = skinChoices[2]
+const skinButtons = document.getElementById('skin-buttons')
+const hairButtons = document.getElementById('hair-buttons')
+const styleSelect = /** @type {HTMLSelectElement} */ (document.getElementById('style-select'))
+
+function setSkin(choice) {
+  mySkin = choice
+  skinMaterial.color.set(choice.color)   // neck, ears and hands
+  const oldFace = /** @type {THREE.MeshStandardMaterial} */ (head.material)
+  head.material = makeFace(choice.color, 1024)
+  oldFace.map.dispose()
+  oldFace.dispose()
+}
+
+// the last row of colors is for the hair, or for the headscarf if you wear one
+function updateHairColors() {
+  const scarf = myStyle === 'scarf'
+  const chosen = scarf ? myScarf : myHair
+  hairMaterial.color.set(chosen.color)
+  document.getElementById('hair-label').textContent = seatText.hairColor[language]
+  document.getElementById('hair-row').classList.toggle('unused', myStyle === 'bald')
+  makeColorButtons(hairButtons, scarf ? scarfChoices : hairChoices, chosen, (choice) => {
+    if (scarf) myScarf = choice
+    else myHair = choice
+    hairMaterial.color.set(choice.color)
+  })
+}
+
+styleSelect.addEventListener('change', () => {
+  myStyle = styleSelect.value
+  buildHair(myStyle)
+  updateHairColors()
+  drawPreview()
+})
+
+// (re)make all the choices, with their names in the chosen language
+function updateChoices() {
+  makeColorButtons(suitButtons, suitChoices, mySuit, (choice) => {
+    mySuit = choice
+    suitMaterial.color.set(choice.color)
+  })
+  makeColorButtons(skinButtons, skinChoices, mySkin, setSkin)
+  styleSelect.replaceChildren(...styleChoices.map((choice) => {
+    const option = new Option(choice[language], choice.style)
+    option.selected = choice.style === myStyle
+    return option
+  }))
+  updateHairColors()
+}
+
+// fill the list of countries, in alphabetical order for the chosen language
+function fillCountries() {
+  const sorted = [...countries].sort((a, b) => a[language].localeCompare(b[language], language))
+  countrySelect.replaceChildren(...sorted.map((country) => {
+    const option = new Option(country[language], country.en)
+    option.selected = country === myCountry
+    return option
+  }))
+}
+countrySelect.addEventListener('change', () => {
+  myCountry = countries.find((country) => country.en === countrySelect.value)
+  updateCountry()
+})
+
+// put the country's name everywhere it is shown
+function updateCountry() {
+  drawPlacard(bigName())
+  document.getElementById('preview-placard').textContent = bigName()
+  document.getElementById('photo-caption').textContent = photoCaption()
+}
+function photoCaption() {
+  return seatText.caption[language].replace('{country}', myCountry[language])
+}
+
+// all the words of the character pop-up and the photo view
+function updateSeatText() {
+  document.getElementById('character-title').textContent = seatText.title[language]
+  document.getElementById('name-label').textContent = seatText.name[language]
+  document.getElementById('name-input').setAttribute('placeholder', seatText.username[language])
+  document.getElementById('suit-label').textContent = seatText.suit[language]
+  document.getElementById('country-label').textContent = seatText.country[language]
+  enterButton.textContent = seatText[playing ? 'done' : 'enter'][language]
+  document.getElementById('edit-button').title = seatText.edit[language]
+  document.getElementById('edit-button').setAttribute('aria-label', seatText.edit[language])
+  document.getElementById('stand-button').textContent = seatText.stand[language]
+  document.getElementById('photo-button').textContent = seatText.photo[language]
+  document.getElementById('skin-label').textContent = seatText.skin[language]
+  document.getElementById('style-label').textContent = seatText.style[language]
+  updateChoices()
+  message.classList.add('hidden')
+  fillCountries()
+  updateCountry()
+}
+updateSeatText()
+
+// the small picture of your character: take one photo of them and copy it into the pop-up
+function drawPreview() {
+  // on tall phone screens the picture is cut from a narrower part, so zoom out to match
+  const zoom = Math.atan(Math.tan(12.5 * Math.PI / 180) / Math.min(1, camera.aspect)) * 360 / Math.PI
+  const lens = new THREE.PerspectiveCamera(zoom, camera.aspect, 0.1, 100)
+  // for the photo, stand still at the back of the hall. Afterwards everything goes back
+  const limbs = [leftArm, rightArm, leftLeg, rightLeg]
+  const before = {
+    position: player.position.clone(),
+    turn: player.rotation.y,
+    limbs: limbs.map((limb) => limb.rotation.x),
+    tag: nameTag.visible
+  }
+  const floorY = floorHeight(0, 12)
+  player.position.set(0, floorY, 12)
+  player.rotation.y = Math.PI
+  for (const limb of limbs) limb.rotation.x = 0
+  lens.position.set(0.5, floorY + 1.58, 9.7)
+  lens.lookAt(0, floorY + 1.4, 12)
+  photoLight.position.set(-0.8, floorY + 2.2, 10)
+  photoLight.intensity = 9
+  nameTag.visible = false
+  for (const walker of walkers) walker.person.visible = false   // nobody walks through the photo
+  renderer.render(scene, lens)
+  for (const walker of walkers) walker.person.visible = true
+  photoLight.intensity = 0
+  player.position.copy(before.position)
+  player.rotation.y = before.turn
+  limbs.forEach((limb, i) => { limb.rotation.x = before.limbs[i] })
+  nameTag.visible = before.tag
+
+  const from = renderer.domElement
+  const size = Math.min(from.width, from.height)
+  const pen = preview.getContext('2d')
+  pen.drawImage(from, (from.width - size) / 2, (from.height - size) / 2, size, size, 0, 0, preview.width, preview.height)
+}
+
+// the username box: pressing Enter does the same as the button
+const nameInput = /** @type {HTMLInputElement} */ (document.getElementById('name-input'))
+nameInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) enterButton.click()
+})
+
+enterButton.addEventListener('click', () => {
+  nameInput.blur()   // closes the keyboard on phones
+  drawNameTag(nameInput.value.trim())
+  placeNameTag(tagSizeWalking, 2.4)
+  characterBox.classList.add('hidden')
+  if (playing) return   // you were only editing: no need for the hint again
+
+  playing = true
+  enterButton.textContent = seatText.done[language]   // from now on the button says "Done"
+  message.textContent = seatText.hint[language].replace('{country}', myCountry[language])
+  message.classList.remove('hidden')
+  setTimeout(() => message.classList.add('hidden'), 7000)
+})
+
+// the edit button, top right: open the character pop-up again
+const editButton = document.getElementById('edit-button')
+editButton.addEventListener('click', () => {
+  for (const key in keys) keys[key] = false   // stop walking
+  releaseKnob()
+  hidePanel()
+  message.classList.add('hidden')
+  characterBox.classList.remove('hidden')
+  drawPreview()
+})
+
+// SITTING DOWN - and the close-up view for photos
+let nearSeat = false    // are you standing next to your chair?
+let seated = false      // are you sitting in it?
+let sitTime = 0         // when you sat down, for the camera's move
+let photoTurn = 0       // how far you dragged the camera around the desk
+const cameraFrom = { position: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: 75 }
+
+function sitDown() {
+  seated = true
+  sitTime = performance.now()
+  photoTurn = 0
+  hidePanel()
+  prompt.classList.add('hidden')
+  message.classList.add('hidden')
+  document.body.classList.add('seated')   // style.css hides the other buttons
+  for (const key in keys) keys[key] = false
+  releaseKnob()
+  onGround = true
+  jumpHeight = 0
+
+  // on the chair, facing the rostrum, hands on the desk and legs under it
+  player.position.copy(atMyDesk(0, -0.2, 0.62))
+  player.rotation.y = myDesk.rotation.y + Math.PI
+  leftLeg.rotation.x = rightLeg.rotation.x = -Math.PI / 2
+  leftArm.rotation.set(-0.98, 0, 0.22)
+  rightArm.rotation.set(-0.98, 0, -0.22)
+  placeNameTag(tagSizePhoto, 0.6)
+  seatArrow.visible = false
+  seatRing.visible = false
+
+  cameraFrom.position.copy(camera.position)
+  cameraFrom.turn.copy(camera.quaternion)
+  photoLight.position.copy(atMyDesk(-1, 2, -1.7))
+  photoLight.intensity = 9
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))   // extra sharp for the photo
+}
+
+function standUp() {
+  seated = false
+  document.body.classList.remove('seated')
+  player.position.set(seatSpot.x, 0, seatSpot.z)
+  groundY = floorHeight(seatSpot.x, seatSpot.z)
+  leftArm.rotation.z = rightArm.rotation.z = 0
+  placeNameTag(tagSizeWalking, 2.4)
+  seatArrow.visible = true
+  seatRing.visible = true
+  photoLight.intensity = 0
+  camera.fov = 75
+  camera.updateProjectionMatrix()
+  renderer.setPixelRatio(1)
+}
+
+// each frame while you sit: glide to a spot in front of your desk and zoom in
+const photoDistance = 2.3   // how far the camera is from you: smaller = closer
+function updatePhotoView() {
+  const angle = 0.3 + photoTurn
+  camera.position.copy(atMyDesk(Math.sin(angle) * photoDistance, 1.42, 0.45 - Math.cos(angle) * photoDistance))
+  camera.lookAt(atMyDesk(camera.aspect < 1 ? -0.17 : -0.06, 1.15, 0.3))
+
+  // on tall phone screens, zoom out until the whole placard fits
+  const halfHeight = Math.max(0.74, 0.62 / camera.aspect)
+  const fov = 2 * Math.atan(halfHeight / photoDistance) * 180 / Math.PI
+
+  const t = Math.min(1, (performance.now() - sitTime) / 1200)
+  const glide = t * t * (3 - 2 * t)   // start slowly, end slowly
+  camera.position.lerpVectors(cameraFrom.position, camera.position.clone(), glide)
+  camera.quaternion.slerpQuaternions(cameraFrom.turn, camera.quaternion.clone(), glide)
+  camera.fov = cameraFrom.fov + (fov - cameraFrom.fov) * glide
+  camera.updateProjectionMatrix()
+}
+
+document.getElementById('stand-button').addEventListener('click', standUp)
+
+// save the photo: copy the game picture, write the caption on it, then share or download it
+document.getElementById('photo-button').addEventListener('click', () => {
+  renderer.render(scene, camera)
+  const photo = document.createElement('canvas')
+  photo.width = canvas.width
+  photo.height = canvas.height
+  const pen = photo.getContext('2d')
+  pen.drawImage(canvas, 0, 0)
+  const unit = canvas.width / canvas.clientWidth
+  pen.font = `bold ${16 * unit}px sans-serif`
+  pen.fillStyle = 'white'
+  pen.shadowColor = 'rgba(0, 0, 0, 0.8)'
+  pen.shadowBlur = 5 * unit
+  pen.textBaseline = 'top'
+  pen.fillText(photoCaption(), 20 * unit, 20 * unit, photo.width - 40 * unit)   // the last number: never wider than this
+
+  photo.toBlob(async (blob) => {
+    const file = new File([blob], 'my-un-seat.png', { type: 'image/png' })
+    if (isTouch && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] })   // phones: opens the share menu
+      } catch (error) {
+        if (error.name !== 'AbortError') downloadPhoto(blob)   // AbortError = they closed the menu
+      }
+    } else downloadPhoto(blob)
+  }, 'image/png')
+})
+
+function downloadPhoto(blob) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = 'my-un-seat.png'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+}
 
 // 26. SOUND - every sound is made by the browser itself, no sound files needed
 let audio = null           // the browser's sound machine; browsers only allow it after a click
@@ -1167,6 +1807,10 @@ function updateMinimap() {
     else drawDot(station.x, station.z, 7, '#ffe14d')
   }
 
+  // your seat: orange with a white edge
+  drawDot(myDesk.position.x, myDesk.position.z, 9, 'white')
+  drawDot(myDesk.position.x, myDesk.position.z, 6.5, '#f07c1f')
+
   // the player: a white arrow pointing where the camera looks
   const spot = toMap(player.position.x, player.position.z)
   mapPen.save()
@@ -1194,7 +1838,7 @@ window.addEventListener('resize', () => {
 })
 
 // 29. ANIMATION LOOP - runs about 60 times per second
-function animate() {
+function movePlayer() {
   const speed = keys['shift'] ? 0.12 : 0.05
 
   // which way does the player want to go? (forward/back and left/right)
@@ -1269,8 +1913,15 @@ function animate() {
   // walked away? close the panel
   if (openStation && openStation !== nearStation) hidePanel()
 
-  // show the hint only when near a station and the panel is closed
-  if (nearStation && !openStation) {
+  // are you next to your own chair? (from any side of the desk)
+  nearSeat = Math.hypot(player.position.x - myChair.x, player.position.z - myChair.z) < 2.4
+
+  // show the hint only when near your seat or a station, and the panel is closed
+  if (popupOpen()) prompt.classList.add('hidden')
+  else if (nearSeat) {
+    prompt.textContent = seatText.sit[isTouch ? 'touch' : 'key'][language]
+    prompt.classList.remove('hidden')
+  } else if (nearStation && !openStation) {
     prompt.textContent = promptText[language]
     prompt.classList.remove('hidden')
   } else {
@@ -1288,6 +1939,12 @@ function animate() {
   // don't go behind the front wall
   camera.lookAt(px - 6 * Math.sin(yaw), py + lookUp, pz - 6 * Math.cos(yaw))
 
+}
+
+function animate() {
+  if (seated) updatePhotoView()
+  else movePlayer()
+
   // wave the flags: each point of the cloth moves on a sin wave,
   // more the further it is from the pole (x = 0 at the pole)
   const time = performance.now() / 1000
@@ -1299,6 +1956,9 @@ function animate() {
     }
     points.needsUpdate = true
   }
+
+  // the arrow above your seat bobs up and down
+  seatArrow.position.y = myDesk.position.y + 2.1 + Math.sin(time * 3) * 0.12
 
   // the staff and guards walk their paths
   updateWalkers(time)

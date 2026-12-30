@@ -154,5 +154,32 @@ export const welcome = {
     en: 'This is the General Assembly Hall in New York, where all 193 UN Member States meet. Move with WASD, the arrow keys or the joystick, jump with the space bar or the jump button, and drag the screen to look around. Walk to the glowing rings to learn how the UN works. Can you discover them all? (An unofficial educational project.)',
     tr: 'Burası New York\'taki Genel Kurul Salonu; BM\'nin 193 üye devleti burada toplanır. WASD, ok tuşları ya da joystick ile hareket et, boşluk tuşu ya da zıplama düğmesiyle zıpla, etrafına bakmak için ekranı sürükle. BM\'nin nasıl çalıştığını öğrenmek için parlayan halkalara yürü. Hepsini keşfedebilecek misin? (Resmî olmayan bir eğitim projesidir.)'
   },
-  button: { en: 'Start exploring', tr: 'Keşfetmeye başla' }
+  button: { en: 'Choose your character', tr: 'Karakterini seç' }
+}
+
+// the words for choosing a character, your seat and the photo view
+// ({country} is replaced by the country the player chose)
+export const seatText = {
+  title: { en: 'Choose your character', tr: 'Karakterini seç' },
+  name: { en: 'Name', tr: 'İsim' },
+  username: { en: 'Username (optional)', tr: 'Kullanıcı adı' },
+  suit: { en: 'Suit', tr: 'Takım' },
+  skin: { en: 'Skin', tr: 'Ten' },
+  style: { en: 'Hair', tr: 'Saç' },
+  hairColor: { en: 'Color', tr: 'Renk' },
+  country: { en: 'Country', tr: 'Ülke' },
+  enter: { en: 'Enter the hall', tr: 'Salona gir' },
+  edit: { en: 'Edit your character', tr: 'Karakterini düzenle' },
+  done: { en: 'Done', tr: 'Tamam' },
+  hint: {
+    en: 'You represent {country}! Follow the gold arrow to find your seat.',
+    tr: 'Temsil ettiğin ülke: {country}. Yerini bulmak için altın oku takip et.'
+  },
+  sit: {
+    key: { en: 'Press E to take your seat', tr: 'Yerine oturmak için E\'ye bas' },
+    touch: { en: 'Tap here to take your seat', tr: 'Yerine oturmak için dokun' }
+  },
+  stand: { en: 'Stand up', tr: 'Ayağa kalk' },
+  photo: { en: 'Save photo', tr: 'Fotoğrafı kaydet' },
+  caption: { en: 'Delegate of {country} | AYBÜMUN', tr: '{country} Delegesi | AYBÜMUN' }
 }
