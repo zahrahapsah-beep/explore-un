@@ -163,6 +163,7 @@ export const seatText = {
   title: { en: 'Choose your character', tr: 'Karakterini seç' },
   name: { en: 'Name', tr: 'İsim' },
   username: { en: 'Username (optional)', tr: 'Kullanıcı adı' },
+  gender: { en: 'Gender', tr: 'Cinsiyet' },
   suit: { en: 'Suit', tr: 'Takım' },
   skin: { en: 'Skin', tr: 'Ten' },
   style: { en: 'Hair', tr: 'Saç' },

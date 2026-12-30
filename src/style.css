@@ -269,12 +269,31 @@ canvas {
 }
 .colors button[aria-pressed="true"] { box-shadow: 0 0 0 3px #3a75c4; }   /* the chosen one */
 
+/* the Male and Female buttons */
+#gender-buttons { display: flex; flex: 1; gap: 8px; }
+#gender-buttons button {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid #b9b2a0;
+  border-radius: 8px;
+  background: white;
+  color: #1d2b3a;
+  font: 16px sans-serif;
+  cursor: pointer;
+}
+#gender-buttons button[aria-pressed="true"] { border-color: #3a75c4; background: #3a75c4; color: white; font-weight: bold; }
+
 @media (max-width: 480px) {   /* small phones: six colors fit in one row */
   .colors { gap: 5px; }
   .colors button { width: 28px; height: 28px; }
   .choice { margin-bottom: 9px; }
   #preview-box, #preview { width: 150px; }
   #preview { height: 150px; }
+}
+
+@media (max-height: 700px) {   /* short screens: a smaller picture, so the button still fits */
+  #preview-box, #preview { width: 120px; }
+  #preview { height: 120px; }
 }
 
 #character-card select, #name-input {

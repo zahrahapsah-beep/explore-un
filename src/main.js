@@ -3,6 +3,8 @@ import './style.css'
 import * as THREE from 'three'
 import { stations, boards, welcome, seatText } from './stations.js'
 import { countries } from './countries.js'
+import { drawFace, makeFaceShape } from './character.js'
+import { makeHair } from './hair.js'
 
 // 1. SCENE - the empty world everything lives in
 const scene = new THREE.Scene()
@@ -25,65 +27,12 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.1
 document.body.appendChild(renderer.domElement)
 
-// FACES - eyes, eyebrows, nose and smile, painted on a picture that wraps around the head
-function makeFace(skinColor, width) {
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = width / 2
-  const ctx = canvas.getContext('2d')
-  ctx.scale(width / 1024, width / 1024)   // so every size uses the same numbers below
-  ctx.fillStyle = skinColor
-  ctx.fillRect(0, 0, 1024, 512)
-
-  const middle = 256   // this spot on the picture ends up at the front of the head
-  for (const side of [-1, 1]) {
-    const x = middle + side * 62
-    ctx.fillStyle = '#ffffff'                    // white of the eye
-    ctx.beginPath()
-    ctx.ellipse(x, 252, 21, 15, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#2a1a10'                    // pupil
-    ctx.beginPath()
-    ctx.arc(x, 252, 11.5, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#ffffff'                    // a little shine
-    ctx.beginPath()
-    ctx.arc(x + 4, 247, 3.5, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#20140c'                  // eyebrow
-    ctx.lineWidth = 8
-    ctx.lineCap = 'round'
-    ctx.beginPath()
-    ctx.moveTo(x - 25, 220 - side * 4)
-    ctx.quadraticCurveTo(x, 207, x + 25, 220 + side * 4)
-    ctx.stroke()
-  }
-  ctx.strokeStyle = 'rgba(60, 25, 10, 0.45)'     // nose
-  ctx.lineWidth = 5
-  ctx.beginPath()
-  ctx.moveTo(middle - 13, 292)
-  ctx.quadraticCurveTo(middle, 302, middle + 13, 292)
-  ctx.stroke()
-  const dark = new THREE.Color(skinColor).getHSL({ h: 0, s: 0, l: 0 }).l < 0.12
-  ctx.strokeStyle = dark ? '#b8685c' : '#7c2f28'   // smile: lighter on dark skin, so you can see it
-  ctx.lineWidth = 7
-  ctx.beginPath()
-  ctx.moveTo(middle - 34, 328)
-  ctx.quadraticCurveTo(middle, 352, middle + 34, 328)
-  ctx.stroke()
-
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 8
-  return new THREE.MeshStandardMaterial({ map: texture })
-}
-
 // 4. THE PLAYER - a delegate built from simple shapes
 const player = new THREE.Group()
 
 const suitMaterial = new THREE.MeshStandardMaterial({ color: '#1f2a44' })
 const skinMaterial = new THREE.MeshStandardMaterial({ color: '#c68a5e' })
-const hairMaterial = new THREE.MeshStandardMaterial({ color: '#2b1d14', side: THREE.DoubleSide })
+const hairMaterial = new THREE.MeshStandardMaterial({ color: '#2b1d14', side: THREE.DoubleSide, vertexColors: true })
 const tieMaterial = new THREE.MeshStandardMaterial({ color: '#3a75c4' })
 const shirtMaterial = new THREE.MeshStandardMaterial({ color: '#f2f2f2' })
 
@@ -101,63 +50,32 @@ tie.position.set(0, 1.12, 0.16)
 player.add(tie)
 
 // head and hair
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 48, 32), makeFace('#c68a5e', 1024))
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 48, 32), skinMaterial)
 head.position.y = 1.6
 player.add(head)
+let myGender = 'female'   // 'female' or 'male', chosen at the start
+// the drawn face, lying over the head like a see-through mask: see character.js
+const face = new THREE.Mesh(
+  makeFaceShape(64),
+  new THREE.MeshStandardMaterial({ map: drawFace('#c68a5e', myGender), transparent: true, depthWrite: false })
+)
+head.add(face)
 
-// HAIR - each style is built from simple shapes and put in this group
-const hair = new THREE.Group()
+// HAIR - all the hairstyles are in hair.js
+const hair = new THREE.Mesh(new THREE.BufferGeometry(), hairMaterial)
 player.add(hair)
 const ears = []
 
-function hairPart(geometry, x, y, z) {
-  const part = new THREE.Mesh(geometry, hairMaterial)
-  part.position.set(x, y, z)
-  part.castShadow = true
-  hair.add(part)
-  return part
-}
-
 function buildHair(style) {
-  for (const part of [...hair.children]) {   // take the old hair off first
-    part.geometry.dispose()
-    hair.remove(part)
+  hair.visible = style !== 'bald'
+  if (style !== 'bald') {
+    hair.geometry.dispose()   // take the old hair off first
+    hair.geometry = makeHair(style)
   }
-  for (const ear of ears) ear.visible = style !== 'scarf'
-
-  // short, long and bun all start with the same cap of hair
-  if (style === 'short' || style === 'long' || style === 'bun') {
-    const cap = hairPart(new THREE.SphereGeometry(0.18, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), 0, 1.62, 0)
-    cap.rotation.x = -0.45   // tip it back, so the face shows
-  }
-
-  if (style === 'long') {   // a curtain around the back and sides, open at the front
-    hairPart(new THREE.CylinderGeometry(0.183, 0.215, 0.4, 48, 1, true, Math.PI * 0.44, Math.PI * 1.12), 0, 1.44, 0)
-  }
-
-  if (style === 'bun') hairPart(new THREE.SphereGeometry(0.085, 24, 16), 0, 1.8, -0.1)
-
-  if (style === 'curly') {   // lots of small balls spread over the top and back of the head
-    for (let i = 0; i < 90; i++) {
-      const up = 1 - (i / 89) * 1.35
-      const around = i * 2.4   // turning by 2.4 each time spreads them evenly
-      const wide = Math.sqrt(1 - up * up)
-      const x = Math.cos(around) * wide
-      const z = Math.sin(around) * wide
-      if (z > 0.1 && up < 0.62) continue   // keep the face free
-      if (up < 0.1 && z > -0.25) continue  // and the ears
-      hairPart(new THREE.SphereGeometry(0.052, 12, 10), x * 0.175, 1.61 + up * 0.175, z * 0.175)
-    }
-  }
-
-  if (style === 'scarf') {   // a ball around the head with a round opening for the face
-    const wrap = hairPart(new THREE.SphereGeometry(0.192, 48, 32, 0, Math.PI * 2, 0.86, Math.PI - 0.86), 0, 1.6, 0)
-    wrap.rotation.x = Math.PI / 2 - 0.04   // turn the opening to the front
-    const drape = hairPart(new THREE.SphereGeometry(0.2, 48, 24), 0, 1.37, 0.02)   // the part over the neck and shoulders
-    drape.scale.set(1.1, 0.62, 0.95)
-  }
+  for (const ear of ears) ear.visible = !['long', 'shoulder', 'ringlets', 'scarf'].includes(style)
+  hairMaterial.roughness = style === 'scarf' ? 1 : 0.5   // hair is shiny, fabric is not
 }
-buildHair('short')
+buildHair('long')
 
 // neck and ears
 const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.14, 24), skinMaterial)
@@ -199,7 +117,7 @@ player.position.set(0, 0, 12)
 player.rotation.y = Math.PI   // start facing the rostrum
 scene.add(player)
 
-let myStyle = 'short'   // your hairstyle, chosen at the start
+let myStyle = 'long'   // your hairstyle, chosen at the start
 
 // NAME TAG - the username that floats above the player's head
 const tagCanvas = document.createElement('canvas')
@@ -239,7 +157,7 @@ function placeNameTag(height, widest) {
   // long names get smaller, so they never get wider than "widest"
   const size = Math.min(height, widest * 128 / Math.max(1, tagWidth))
   nameTag.scale.set(size * 8, size, 1)   // the picture is 8 times wider than it is tall
-  nameTag.position.y = myStyle === 'bun' ? 1.92 : 1.84   // a bun needs more room
+  nameTag.position.y = myStyle === 'bun' ? 1.99 : 1.86   // a bun needs more room
 }
 drawNameTag('')
 
@@ -252,20 +170,41 @@ const hairColors = ['#111111', '#2b1d14', '#6b4a2b', '#b5a28a', '#d9d4cc']
 
 // make one material for each color, once (.map turns each color into a material)
 const suitMaterials = suitColors.map((color) => new THREE.MeshStandardMaterial({ color }))
-const skinMaterials = skinColors.map((color) => makeFace(color, 512))
-const hairMaterials = hairColors.map((color) => new THREE.MeshStandardMaterial({ color }))
+const skinMaterials = skinColors.map((color) => new THREE.MeshStandardMaterial({ color }))
+// one face for every skin color: first the female ones, then the male ones
+const faceMaterials = {}
+for (const gender of ['female', 'male']) {
+  faceMaterials[gender] = skinColors.map((color) => new THREE.MeshStandardMaterial({
+    map: drawFace(color, gender, 512), transparent: true, depthWrite: false
+  }))
+}
+// everyone shares these shapes, which keeps the game fast
+const personFaceShape = makeFaceShape(24)
+// the hairstyles you can see in the hall. A style that is there twice is picked twice as often
+const personStyles = {
+  female: ['long', 'long', 'shoulder', 'shoulder', 'bun', 'ringlets', 'scarf', 'scarf'],
+  male: ['parted', 'fringe', 'short', 'curly']
+}
+const personHair = {}
+for (const style of new Set([...personStyles.female, ...personStyles.male])) personHair[style] = makeHair(style, true)
+const hairMaterials = hairColors.map((color) => new THREE.MeshStandardMaterial({
+  color, side: THREE.DoubleSide, vertexColors: true, roughness: 0.5
+}))
+const scarfMaterials = ['#eee3d0', '#17181c', '#24386b', '#c98f94', '#cbb49a'].map((color) => new THREE.MeshStandardMaterial({
+  color, side: THREE.DoubleSide, vertexColors: true
+}))
 
 // pick a random item from a list
 function pick(list) {
   return list[Math.floor(Math.random() * list.length)]
 }
 
-function makePerson(seated, outfit) {
+function makePerson(seated, outfit, gender = pick(['female', 'male'])) {
   const person = new THREE.Group()
   const suit = outfit || pick(suitMaterials)   // use the outfit if one is given
   person.userData.arms = []   // remember the arms and legs, to swing them later
   person.userData.legs = []
-  const skin = pick(skinMaterials)
+  const skin = Math.floor(Math.random() * skinColors.length)   // which skin color, by number
 
   // sitting people are lower: their bottom is on the chair, not on legs
   const bodyY = seated ? 0.82 : 1.05
@@ -274,16 +213,19 @@ function makePerson(seated, outfit) {
   body.position.y = bodyY
   person.add(body)
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), skin)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), skinMaterials[skin])
   head.position.y = bodyY + 0.5
   person.add(head)
 
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    pick(hairMaterials)
-  )
-  hair.position.y = bodyY + 0.52
-  hair.rotation.x = -0.4   // tip it back, so the face shows
+  // the same face as the player, a little smaller to fit this head
+  const face = new THREE.Mesh(personFaceShape, faceMaterials[gender][skin])
+  face.scale.setScalar(0.16 / 0.17)
+  head.add(face)
+
+  const style = pick(personStyles[gender])
+  const hair = new THREE.Mesh(personHair[style], pick(style === 'scarf' ? scarfMaterials : hairMaterials))
+  hair.scale.setScalar(0.16 / 0.17)
+  hair.position.y = head.position.y - 1.6 * 0.16 / 0.17   // the hair was made for a head at 1.6
   person.add(hair)
 
   // arms: resting forward on the desk when sitting, hanging down when standing
@@ -1305,13 +1247,21 @@ const skinChoices = [
   { color: '#7b4a2c', en: 'Dark', tr: 'Koyu' },
   { color: '#5f3a27', en: 'Very dark', tr: 'Çok koyu' }
 ]
+const genderChoices = [
+  { gender: 'male', en: 'Male', tr: 'Erkek' },
+  { gender: 'female', en: 'Female', tr: 'Kadın' }
+]
 const styleChoices = [
-  { style: 'short', en: 'Short hair', tr: 'Kısa saç' },
-  { style: 'long', en: 'Long hair', tr: 'Uzun saç' },
-  { style: 'curly', en: 'Curly hair', tr: 'Kıvırcık saç' },
-  { style: 'bun', en: 'Bun', tr: 'Topuz' },
-  { style: 'scarf', en: 'Headscarf', tr: 'Başörtüsü' },
-  { style: 'bald', en: 'No hair', tr: 'Saçsız' }
+  { style: 'long', group: 'female', en: 'Long hair', tr: 'Uzun saç' },
+  { style: 'shoulder', group: 'female', en: 'Short hair', tr: 'Kısa saç' },
+  { style: 'ringlets', group: 'female', en: 'Curly hair', tr: 'Kıvırcık saç' },
+  { style: 'bun', group: 'female', en: 'Bun', tr: 'Topuz' },
+  { style: 'scarf', group: 'female', en: 'Headscarf', tr: 'Başörtüsü' },
+  { style: 'parted', group: 'male', en: 'Middle part', tr: 'Ortadan ayrık' },
+  { style: 'fringe', group: 'male', en: 'Fluffy fringe', tr: 'Kabarık kâkül' },
+  { style: 'curly', group: 'male', en: 'Short curls', tr: 'Kısa kıvırcık' },
+  { style: 'short', group: 'male', en: 'Very short', tr: 'Çok kısa' },
+  { style: 'bald', group: 'both', en: 'No hair', tr: 'Saçsız' }
 ]
 const hairChoices = [
   { color: '#121011', en: 'Black', tr: 'Siyah' },
@@ -1322,7 +1272,7 @@ const hairChoices = [
   { color: '#b9b7b3', en: 'Gray', tr: 'Gri' }
 ]
 const scarfChoices = [
-  { color: '#eee3d0', en: 'Cream', tr: 'Krem' },
+  { color: '#d3bda2', en: 'Beige', tr: 'Bej' },
   { color: '#17181c', en: 'Black', tr: 'Siyah' },
   { color: '#24386b', en: 'Navy', tr: 'Lacivert' },
   { color: '#c98f94', en: 'Dusty pink', tr: 'Gül kurusu' },
@@ -1375,11 +1325,26 @@ const styleSelect = /** @type {HTMLSelectElement} */ (document.getElementById('s
 
 function setSkin(choice) {
   mySkin = choice
-  skinMaterial.color.set(choice.color)   // neck, ears and hands
-  const oldFace = /** @type {THREE.MeshStandardMaterial} */ (head.material)
-  head.material = makeFace(choice.color, 1024)
-  oldFace.map.dispose()
-  oldFace.dispose()
+  skinMaterial.color.set(choice.color)   // head, neck, ears and hands
+  face.material.map.dispose()
+  face.material.map = drawFace(choice.color, myGender)
+}
+
+// the Male and Female buttons
+const genderButtons = document.getElementById('gender-buttons')
+function stylesFor(gender) {
+  return styleChoices.filter((choice) => choice.group === gender || choice.group === 'both')
+}
+function setGender(gender) {
+  myGender = gender
+  setSkin(mySkin)   // draws the new face
+  // the menu shows other hairstyles now, so if yours is not there, take the first one
+  if (!stylesFor(gender).some((choice) => choice.style === myStyle)) myStyle = stylesFor(gender)[0].style
+  buildHair(myStyle)
+  updateChoices()
+  drawPreview()
+  const chosen = /** @type {HTMLElement} */ (genderButtons.querySelector('[aria-pressed="true"]'))
+  chosen.focus()   // the buttons are new now, so keep the keyboard on the chosen one
 }
 
 // the last row of colors is for the hair, or for the headscarf if you wear one
@@ -1405,12 +1370,19 @@ styleSelect.addEventListener('change', () => {
 
 // (re)make all the choices, with their names in the chosen language
 function updateChoices() {
+  genderButtons.replaceChildren(...genderChoices.map((choice) => {
+    const button = document.createElement('button')
+    button.textContent = choice[language]
+    button.setAttribute('aria-pressed', String(choice.gender === myGender))
+    button.addEventListener('click', () => setGender(choice.gender))
+    return button
+  }))
   makeColorButtons(suitButtons, suitChoices, mySuit, (choice) => {
     mySuit = choice
     suitMaterial.color.set(choice.color)
   })
   makeColorButtons(skinButtons, skinChoices, mySkin, setSkin)
-  styleSelect.replaceChildren(...styleChoices.map((choice) => {
+  styleSelect.replaceChildren(...stylesFor(myGender).map((choice) => {
     const option = new Option(choice[language], choice.style)
     option.selected = choice.style === myStyle
     return option
@@ -1447,6 +1419,7 @@ function updateSeatText() {
   document.getElementById('character-title').textContent = seatText.title[language]
   document.getElementById('name-label').textContent = seatText.name[language]
   document.getElementById('name-input').setAttribute('placeholder', seatText.username[language])
+  document.getElementById('gender-label').textContent = seatText.gender[language]
   document.getElementById('suit-label').textContent = seatText.suit[language]
   document.getElementById('country-label').textContent = seatText.country[language]
   enterButton.textContent = seatText[playing ? 'done' : 'enter'][language]
@@ -1481,7 +1454,7 @@ function drawPreview() {
   player.rotation.y = Math.PI
   for (const limb of limbs) limb.rotation.x = 0
   lens.position.set(0.5, floorY + 1.58, 9.7)
-  lens.lookAt(0, floorY + 1.4, 12)
+  lens.lookAt(0, floorY + 1.44, 12)
   photoLight.position.set(-0.8, floorY + 2.2, 10)
   photoLight.intensity = 9
   nameTag.visible = false
